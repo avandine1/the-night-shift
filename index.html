@@ -121,13 +121,13 @@ function soundFor(v,o,obj){
  else fx('cloth')
 }
 
-// All traveler cels use the idle drawing's proportions. Anchor (0,995) is floor level.
+// All traveler cels use the idle drawing's proportions. Anchor (0,996) is floor level.
 const player={x:552,y:646,dir:1,route:[],phase:0,pose:4,until:0,speed:0,travel:0,remaining:0};
 const height=(y=player.y)=>330+(y-620)*.46;
 const strideLength=312,heelStrike=59;
 const outline='#180f13';
 function paint(c,d,w=2.6){shape(c,d,w,outline)}
-function clipCel(d){ctx.save();ctx.clip(new Path2D(d));ctx.drawImage(sprites,-208,0);ctx.restore()}
+
 // Twelve exposures. Ankle x, sole clearance, boot pitch, knee x, knee y.
 // Six frames roll from heel to toe. Six bring the free leg past the planted one.
 const gait=[
@@ -138,68 +138,79 @@ const gait=[
 ];
 const swing=[1,.94,.65,.2,-.34,-.8,-1,-.94,-.65,-.2,.34,.8];
 const mix=(from,to,f)=>from+(to-from)*f;
-function legCel(far,pose,dy,shift,weight,closing){
- const side=far?1:-1;
+// All cut lines are in the standing cel's 219 x 496 coordinate space.
+// Keep the original ink, leather highlights and cloth shadows on each exposure.
+function costume(d){
+ ctx.save();ctx.clip(new Path2D(d));
+ ctx.drawImage(sprites,89,510,219,496,0,0,219,496);ctx.restore()
+}
+function pivot(x,y,a,fn){part(x,y,a,()=>{ctx.translate(-x,-y);fn()})}
+function walkingLeg(far,pose,dy,shift,amt){
  const [a,h,pitch,k,q]=pose;
- const ax=a,ay=962-h,hipX=side*16+shift,hipY=766+dy;
- const inside=far?'#26232c':'#35343e',dark=far?'#1e1c24':'#272530';
- // The knee crease and highlights follow the two segments independently.
- const rot=-Math.atan2(ax-k,ay-q);
- part(k,q,rot,()=>{
-  const l=Math.hypot(ax-k,ay-q);
-  ctx.translate(0,l);
-  paint(far?'#3c2821':'#493129','M-13 -65 Q-10 -35 -13 -2 L11 0 L13 -64Z');
-  paint('#634535','M7 -56 L9 -13 L4 -9 L2 -51Z',0);
-  part(0,0,pitch-rot,()=>{
-   if(closing&&(far||weight<.45)){
-    // Use the standing drawing's boots right through foot contact.
-    if(far)ctx.drawImage(sprites,208,941,91,56,-25,-18,91,56);
-    else ctx.drawImage(sprites,138,941,60,60,-31,-22,60,60);
-    return
-   }
-   if(!far&&weight<.5){
-    clipBoot(weight);
-    return
-   }
-   paint(far?'#462f25':'#593d2f','M-12 -10 Q-17 1 -17 15 L-17 27 Q5 31 48 27 Q53 18 44 15 C37 9 30 17 20 8 L10 -9Z');
-   paint('#825944','M-5 -1 Q11 2 22 12 Q7 8 -5 12Z M26 17 Q37 11 45 19 Q35 17 26 21Z',0);
-   paint('#37241d','M-17 23 C2 23 34 29 49 23 L50 29 Q29 35 6 30 L4 33 L-18 33Z');
-   paint('#412a24','M-15 -10 Q-5 -6 12 -12 L15 -5 Q7 0 -14 -2Z',2);
-   paint(null,'M-7 7 Q-3 1 13 4 M15 13 Q19 9 24 12',1.4)
-  })
+ const x=119+a,y=453-h,kx=119+k,ky=q-509;
+ const ankle=far?144:80,sole=far?449:453,knee=far?145:93,joint=far?359:362;
+ const hip=(far?138:113)+shift,waist=266+dy;
+ const shin=-Math.atan2(x-kx,y-ky)+Math.atan2(ankle-knee,sole-joint);
+ const thigh=-Math.atan2(kx-hip,ky-waist)+Math.atan2(knee-(far?138:113),joint-266);
+ // Cloth behind the moving hip and the tops of the boots stays under the cut lines.
+ const leg='M'+hip+' '+waist+' L'+kx+' '+ky;
+ shape(null,leg,31,'#110b0b');shape(null,leg,27,'#35333c');
+ const shaft='M'+kx+' '+ky+' L'+x+' '+(y-4);
+ shape(null,shaft,24,'#160e0b');shape(null,shaft,20,'#583d2e');
+ part(kx,ky,shin,()=>{
+  paint('#302d36','M-14 2 Q-21 11 -12 24 L-11 30 L12 30 L14 20 Q20 8 12 1Z',1.8)
  });
- const d='M'+hipX+' '+hipY+' L'+k+' '+q+' L'+(k+(ax-k)*.28)+' '+(q+(ay-q)*.28);
- shape(null,d,39,outline);shape(null,d,34,inside);
- part(k,q,-Math.atan2(k-hipX,q-hipY),()=>{
-  paint(dark,'M-16 -68 Q-11 -43 -14 -16 L-19 5 Q-21 15 -5 22 L9 13 L-4 16 Q-15 6 -12 -4 L-5 -20Z',0);
-  paint('#47444d','M12 -56 L14 -6 Q16 6 1 13 Q11 5 11 -10Z',0);
-  paint(null,'M-12 6 Q-11 12 0 17',1.3)
+ part(kx,ky,thigh,()=>{
+  ctx.translate(-knee,-joint);
+  costume(far?'M126 267 L153 263 L160 312 H183 V378 L155 384 L131 384 L122 372 L130 347 L127 308Z':
+    'M89 301 Q104 301 109 285 L113 260 L128 274 L112 350 L114 374 L102 386 L76 383 L69 370 L84 341Z')
  });
- part(ax,ay,rot,()=>{
-  paint(far?'#51372b':'#664534','M-19 -70 Q-5 -64 17 -70 Q21 -71 20 -64 L21 -43 Q1 -36 -20 -42 Q-23 -46 -19 -70Z');
-  paint('#40291f','M-17 -67 L-9 -64 Q-14 -52 -9 -42 L-19 -44Z',0);
-  paint('#825945','M-7 -63 Q6 -62 16 -66 L16 -62 Q7 -60 -7 -63',0)
+ part(kx,ky,shin,()=>{
+  // Register the cuff to the knee so it cannot separate on long steps.
+  ctx.translate(-knee,-joint);
+  costume(far?'M120 371 L131 374 L152 373 L168 372 L175 432 L164 437 L119 437Z':
+   'M65 374 L80 377 L103 377 L117 375 L111 437 L58 437 L55 395Z')
+ });
+ part(x,y,pitch,()=>{
+  // The nearer boot turns out to show its toe as the trailing foot lands.
+  if(far||amt>.4)ctx.drawImage(sprites,208,941,91,56,-25,-18,91,56);
+  else ctx.drawImage(sprites,138,941,60,60,-31,-22,60,60)
  })
 }
-function clipBoot(weight){
- const toe=19+weight*62;
- paint('#553a2d','M-12 -10 Q-17 1 -20 22 Q-13 38 '+toe+' 27 Q'+(toe+1)+' 6 12 -10Z');
- paint('#79503d','M-11 16 Q-2 8 '+(toe-4)+' 17 Q2 14 -11 20Z',0);
- paint('#37241d','M-20 24 Q-6 29 '+toe+' 23 L'+toe+' 30 Q-4 36 -20 30Z');
- paint('#412a24','M-15 -10 Q-5 -6 12 -12 L15 -5 Q7 0 -14 -2Z',2);
- paint(null,'M-9 6 Q-4 1 10 5',1.4)
-}
-function travelerArm(far,angle,bend){
- part(far?32:-31,681,angle,()=>{
-  paint(far?'#342923':'#453930','M-15 -17 Q-1 -28 14 -12 L13 18 L10 37 L-12 41 L-16 19Z');
-  part(0,34,bend,()=>{
-   paint(far?'#c98c69':'#eaa37d','M-8 15 L8 16 L8 48 Q10 55 17 61 Q20 65 17 72 L13 69 Q14 81 12 85 Q10 90 5 87 Q1 90 -2 86 Q-7 86 -9 81 Q-14 78 -12 70 L-9 54Z',2.2);
-   paint('#ad684e','M-8 25 L-3 27 L-6 59 Q-10 70 -7 80 Q-14 77 -8 55Z',0);
-   paint(null,'M-8 69 Q-9 78 -7 83 M-3 73 Q-4 81 -2 86 M3 74 L5 87 M12 68 L11 62',1.5);
-   paint('#49382e','M-14 -10 Q-21 1 -15 10 L-16 23 Q-6 18 11 21 L14 12 Q17 1 11 -8',2.4);
-   paint('#665144','M-15 13 Q-5 8 14 11 L14 22 Q4 20 -16 24Z',2);
-  })
+function forearm(angle){
+ pivot(74,213,angle,()=>{
+  costume('M57 212 L86 210 L83 223 L83 257 Q96 273 92 286 L88 287 L85 282 L86 290 L89 294 Q80 300 68 293 L64 287 L65 269 L68 258 L64 234 L63 232 L57 228Z')
  })
+}
+function sleeve(angle,bend){
+ pivot(83,178,angle,()=>{
+  forearm(bend);
+  costume('M55 204 L66 183 L95 164 L88 205 Q94 219 86 230 L82 230 Q75 221 64 233 L56 229Z')
+ })
+}
+function satchel(){
+ // The flap and brass stud become visible behind the swinging hand.
+ paint('#603923','M63 237 L112 234 L107 289 Q104 307 66 298 Q58 295 60 281Z',2);
+ paint('#75452e','M65 234 L106 234 Q100 238 99 249 L95 260 Q90 268 62 261Z',2);
+ dot(79,259,3.7,3.9,'#db9f42',1.7);
+ costume('M83 234 L107 232 L114 237 L109 291 Q104 306 70 302 L60 295 L59 280 L63 264 L66 273 L64 286 Q65 294 80 297 L90 296 L87 289 L95 286 L92 267 L83 257Z')
+}
+function dagger(){
+ paint('#472e21','M153 240 L161 237 L169 256 L153 274Z',1.8);
+ costume('M161 246 L165 243 L171 249 L182 239 L182 229 L199 231 L198 246 L187 246 L176 257 L185 265 L179 268 L172 263 L159 279 L156 272 L166 254Z')
+}
+function travelGear(left,sway,bob){
+ if(left){
+  // The canvas is facing west. Counter the flip only on the equipment.
+  part(235,bob,0,()=>{ctx.scale(-1,1);satchel()});
+  paint('#56382a','M81 218 L96 221 L93 249 L83 274 L70 261 L82 242Z',2);
+  paint('#41271e','M75 249 L86 243 L109 287 L104 298 L94 293Z',2);
+  paint('#b38952','M86 274 L97 267 L100 272 L89 280Z',1.6);
+  part(237,0,0,()=>{ctx.scale(-1,1);dagger()})
+ }else{
+  part(0,bob,0,()=>pivot(102,234,.08*sway,satchel));
+  dagger()
+ }
 }
 function travelerCel(frame,amt,gesture='',progress=1){
  const closing=gesture==='land'||gesture==='short';
@@ -223,39 +234,54 @@ function travelerCel(frame,amt,gesture='',progress=1){
  };
  const reach=gesture==='reach'?progress:0,talkPose=gesture==='chat'?progress:0;
  const lean=down*.69+reach*.08;
- const upper=fn=>part(shift,764+dy,lean,()=>{ctx.translate(0,-764);fn()});
- // Back of cloak, trailing hem and the folded lining.
- part(shift+107*sin(lean),764+dy-107*cos(lean),lean+lift*.24,()=>{
-  paint('#291e19','M-31 -11 Q-69 26 -75 92 Q-87 132 -95 194 L-90 209 L-65 193 L-49 222 L-3 194 L12 204 L29 155 L19 20Z');
-  paint('#4c3c31','M-29 -13 Q-67 4 -79 82 Q-83 116 -105 185 L-106 199 L-95 184 L-93 220 L-87 202 L-72 239 L-64 200 L-57 213 L-35 188 Q-32 171 -7 90 L-3 5Z');
-  paint('#372922','M-58 28 Q-55 95 -84 184 L-74 149 L-77 204 L-68 179 L-61 195 L-37 108Z M-97 179 Q-75 112 -76 82Z',0);
-  paint(null,'M-79 182 L-80 200 L-76 190Z M-92 168 Q-91 156 -87 142',1.5)
- });
+ const left=player.dir<0;
+ const upper=fn=>part(shift,255+dy,lean,()=>{ctx.translate(0,-255);fn()});
+ ctx.save();ctx.translate(-119,510);
  upper(()=>{
-  paint('#392b24','M9 641 Q39 641 43 676 L37 700 L21 696Z');
-  travelerArm(true,-.16-sway*.38-reach*1.57-talkPose*.67,-.04-.1*sway-talkPose*1.64-reach*.33-down*.76)
+  pivot(84,168,lift*.23,()=>{
+   paint('#30251c','M53 203 L113 161 L143 302 L114 353 L108 339 L87 350 L78 335 L63 355 L52 314Z',2);
+   costume('M0 151 L83 151 L57 209 L56 230 L63 237 L62 269 L58 288 L63 297 L83 303 L83 338 L64 366 L58 399 L0 397Z')
+  });
+  if(left&&reach){
+   // The free hand reaches past the satchel, with the blade on the near hip.
+   extendedArm(156,148,(1-reach)*1.4)
+  }else if(left&&talkPose){
+   part(153,158,(1-talkPose)*1.35,()=>{
+    ctx.clip(new Path2D('M-4 -16 L26 -5 L51 -59 H123 V-1 L70 6 L55 48 L28 54 L0 29Z'));
+    ctx.drawImage(sprites,-586,-668)
+   })
+  }else if(gesture!=='bell'){
+   // At the back of the swing the far hand is behind the lining of the cloak.
+   ctx.save();ctx.clip(new Path2D('M50 100 H350 V345 H151 V265 H50Z'));
+   pivot(149,178,-sway*.38-reach*1.53-talkPose*.75-down*.8,()=>{
+    // Use the other hand's outer contour behind the hilt.
+    paint('#e9a87e','M154 220 L167 218 L172 266 L179 288 L176 301 L167 309 L162 303 L162 284 L157 266Z',2);
+    costume('M146 149 Q162 161 171 198 L179 227 L166 233 L157 241 L148 202Z M161 280 L172 266 L191 293 L175 315 H160Z')
+   });
+   ctx.restore()
+  }
  });
- legCel(true,key(true),dy,shift,amt,closing);legCel(false,key(false),dy,shift,amt,closing);
+ walkingLeg(true,key(true),dy,shift,amt);
+ walkingLeg(false,key(false),dy,shift,amt);
  upper(()=>{
-  paint('#32303c','M-29 737 L29 738 L30 774 Q25 778 12 779 L5 784 L-20 781Z',0);
-  paint(null,'M23 775 L6 781 L-4 781',1.6);
-  paint('#3b302a','M-48 679 L24 655 Q45 689 37 727 L44 779 L34 784 L29 747 L-40 749Z');
-  // Unmodified head and shirt from the neutral pose, including the clasp and belt.
-  clipCel('M-62 520 H59 V644 L31 651 L35 721 L39 747 L6 748 L-34 744 L-34 692 L-61 695Z');
-  part(48,765,.85,()=>{
-   paint('#544031','M-5 -23 H5 V4 H-5Z',2);
-   paint('#b9aba0','M-16 -3 H15 Q20 1 15 4 H-16Z',2);
-   dot(0,-25,6,6,'#b4a699',2);dot(-1,-27,3,2,'#e8d5b9')
-  });
-  part(-34,746+2*amt*sin(frame*pi/3),.1*sway,()=>{
-   paint('#522e20','M-16 -3 L29 0 L24 49 Q21 68 -16 63 Q-32 61 -25 30Z');
-   paint('#743f27','M-19 -3 L29 0 Q27 29 13 30 L-23 28Z',2);
-   paint('#915131','M20 3 L24 4 Q22 21 15 24Z',0);
-   dot(-6,28,4,5,'#df9e42',2)
-  });
-  travelerArm(false,.16+.41*sway+.4*talkPose+.27*reach-down*1.53,-.055-.12*Math.max(0,-sway)-1.7*talkPose-1.6*reach-.2*down);
-  clipCel('M-80 710 L-64 620 L-57 608 L-13 609 L-5 615 L19 631 L27 654 L-5 665 L-47 685 L-71 713Z')
- })
+  paint('#38363f','M94 230 L147 229 L153 265 L127 275 L114 285 L91 266Z',0);
+  costume('M112 229 H146 L153 259 L156 268 L134 273 L125 279 L113 276Z');
+  paint('#49392e','M62 205 L99 154 L144 143 Q158 152 151 213 L150 227 L81 228Z',2);
+  costume('M88 176 L131 131 L149 147 L151 207 L156 218 L156 236 L163 266 L154 276 L145 236 L112 236 L88 232 L91 201Z');
+  if(left){
+   part(249,0,0,()=>{ctx.scale(-1,1);costume('M99 155 L126 142 L144 153 L149 214 L146 218 L99 218Z')});
+   paint('#633f2b','M137 217 L146 216 L151 232 L143 236Z',1.9);
+   paint('#513628','M74 219 L104 218 L102 234 L74 234Z',2)
+  }
+  travelGear(left,sway,Math.round(2*amt*sin(frame*pi/3)));
+  sleeve(.41*sway+.4*talkPose+.27*reach-down*1.53,-.12*Math.max(0,-sway)-1.7*talkPose-1.6*reach-.2*down);
+  costume('M32 0 H195 V142 L169 177 L164 178 L146 155 L135 143 L102 168 L69 192 L54 210 L40 245 L30 214Z');
+  if(!left&&closing&&amt<.12){
+   // Lock the relaxed arm and the resting belt to their painted contact poses.
+   costume('M36 0 H207 V316 H162 L156 269 L127 273 L112 281 L100 298 L78 303 L56 293 L49 227Z')
+  }
+ });
+ ctx.restore()
 }
 const celCache=new Map();
 function cel(key,w,h,render){
@@ -267,9 +293,20 @@ function cel(key,w,h,render){
  }
  return celCache.get(key)
 }
+// Composite one-off transition frames at sheet resolution. This keeps filtering
+// identical to held poses without caching a separate canvas per foot position.
+function motionCel(key,w,h,paintFrame){
+ if(key)return cel(key,w,h,paintFrame);
+ const scratch=cel('transition-'+w,w,h,()=>{});
+ const main=ctx;ctx=scratch.getContext('2d');ctx.save();
+ try{ctx.clearRect(0,0,w,h);paintFrame()}finally{ctx.restore();ctx=main}
+ return scratch
+}
 function travelerFrame(index,amount,gesture='',progress=1){
- return cel('man-'+[index,amount,gesture,progress].join('-'),410,520,()=>{
-  ctx.translate(221,-492);travelerCel(index,amount,gesture,progress)
+ const keep=(amount===1&&!gesture)||(amount===0&&!['land','short'].includes(gesture));
+ const key=keep?'man-'+[player.dir,index,amount,gesture,progress].join('-'):null;
+ return motionCel(key,410,520,()=>{
+  ctx.translate(221,-493);travelerCel(index,amount,gesture,progress)
  })
 }
 let lastPose=4,poseLevel=0;
@@ -326,13 +363,18 @@ function drawPose(){
    const left=player.remaining*469/h,travel=player.travel*469/h;
    if(left<=heelStrike&&travel>=left||left+travel<=2*heelStrike){
     const distance=Math.round(Math.min(left,travel));
-    // Draw directly so precise ankle spacing does not fill the frame cache.
-    part(0,-995,0,()=>travelerCel(6,distance/heelStrike,travel<left?'short':'land',distance))
+    ctx.drawImage(travelerFrame(6,distance/heelStrike,travel<left?'short':'land',distance),-221,-503)
    }else{
     const index=Math.round(player.phase*12)%12;
     const amt=Math.min(1,Math.ceil(4*travel/heelStrike)/4);
     ctx.drawImage(travelerFrame(index,amt),-221,-503)
    }
+   return
+  }
+  if(dir<0&&lastPose!==6){
+   const gesture=lastPose===4?'':lastPose===5?'chat':'reach';
+   ctx.drawImage(travelerFrame(3,0,gesture),-221,-503);
+   if(lastPose===4)blink(false);
    return
   }
   const [sx,sy,w,sh,pivot]=[[89,510,219,496,119],[402,510,312,495,153],[741,646,357,353,184],[1150,515,361,490,155]][lastPose-4];
@@ -341,115 +383,88 @@ function drawPose(){
  })
 }
 
-// Painted turnaround views and individual foreshortened steps, no mesh or image deformation.
-function straightLeg(side,phase,back){
- const rows=[[14,0,0],[10,0,0],[4,0,0],[-4,0,0],[-10,0,0],[-13,5,5],[-14,15,9],[-10,29,13],[-3,35,17],[5,26,14],[11,15,9],[14,5,4]];
- const [stride,lift,knee]=rows[phase];
- const y=827+(back?-stride:stride)-lift,x=side*(43+(back?-stride:stride)*.24);
- part(0,0,0,()=>{
-  ctx.scale(side,1);
-  const ankle=Math.abs(x),z=y-69,m=635-lift-knee;
-  paint(side>0?'#37353f':'#302e39','M6 423 L54 392 Q64 470 68 '+(m-14)+' Q76 '+m+' 63 '+(m+23)+' L22 '+(m+31)+' Q5 '+m+' 15 '+(m-15)+'Z',4);
-  paint('#272530','M12 445 L28 475 L23 '+(m-25)+' L37 '+(m+22)+' L21 '+(m+15)+' L16 '+(m-20)+'Z',0);
-  paint('#4d3326','M20 '+m+' H65 L'+(ankle+15)+' '+(z+20)+' H'+(ankle-18)+'Z',4);
-  part(41,m,0,()=>{
-   paint('#614332','M-30 16 Q-25 21 27 13 L32 53 Q2 65 -33 56Z',4);
-   shape(null,'M-24 22 Q1 25 24 19',3,'#92654c')
-  });
-  part(ankle,y,0,()=>{
-   if(back){
-    paint('#523729','M-18 -71 H17 L22 -45 L40 -23 Q46 -5 36 -4 L-24 -3 Q-26 -29 -18 -71Z',4);
-    paint('#35261e','M-22 -45 Q2 -53 21 -42 L26 -8 L-22 -10Z',3);
-    if(lift>10)paint('#261a17','M-22 -31 Q2 -57 25 -32 L29 -5 H-23Z',4)
-   }else{
-    paint('#523629','M-16 -74 L15 -74 Q17 -43 28 -38 C64 -23 57 -3 28 -4 L-30 -6 Q-31 -24 -16 -74Z',4);
-    paint('#815a42','M-18 -23 Q6 -48 33 -28 Q11 -33 -18 -23',0)
-   }
-   paint('#34251e','M-24 -76 Q1 -70 20 -79 L23 -67 Q-7 -62 -25 -66Z',3);
-   paint('#2c1d18',back?'M-25 -12 L40 -13 L40 -3 Q20 1 -26 0Z':'M-30 -16 Q8 -6 50 -19 L48 -8 Q14 4 -30 -6Z',4)
-  })
- })
-}
-// The first leg is forward at phase 0. The hand on that side trails it.
-// Each row gives the elbow offset, wrist offset and wrist height in sheet units.
-const forwardArms=[
- [0,115,454],[1,115,457],[3,114,460],[3,108,457],
- [0,98,442],[-5,84,417],[-8,74,397],[-7,76,400],
- [-5,85,416],[-1,98,437],[1,107,447],[1,113,451]
-];
-const rearArms=[
- [8,142,416],[7,141,426],[5,138,440],[3,132,452],
- [-1,123,448],[-4,111,437],[-6,104,429],[-5,108,432],
- [-2,117,443],[2,130,451],[4,137,443],[7,141,426]
-];
-function depthArm(side,phase,back){
- const [offset,wrist,y]=(back?rearArms:forwardArms)[phase];
- const reach=back?swing[phase]:-swing[phase];
- const elbow=(back?108:94)+offset,cuff=377-10*Math.max(0,reach);
- const skin=reach<-.32?'#ca8866':'#e5a17b';
- part(0,0,0,()=>{
-  ctx.scale(side,1);
-  const forearm='M'+elbow+' '+(cuff-16)+' Q'+((elbow+wrist)/2+3)+' '+((cuff+y)/2)+' '+wrist+' '+(y+6);
-  shape(null,forearm,31,outline);shape(null,forearm,24,skin);
-  part(wrist,y,(elbow-wrist)*.006,()=>{
-   if(reach>.3){
-    paint(skin,'M-12 -4 Q-25 9 -23 24 Q-20 36 -14 32 L-11 42 Q1 52 12 43 Q22 37 18 20 L11 -4',3.8);
-    paint('#b97253','M-12 21 Q-4 36 17 28 L13 42 Q-7 54 -12 38Z',0);
-    paint(null,'M-14 32 L-12 18 M-5 34 L-3 44 M5 34 L6 44 M13 32 L13 40',2.6)
-   }else{
-    paint(skin,'M-12 -5 Q-22 10 -18 36 Q-13 45 -9 35 L-8 27 L-6 43 Q-12 52 -14 57 Q-8 64 0 59 Q20 49 17 20 L12 -4',3.8);
-    paint(null,'M-6 43 Q2 34 0 23 M-5 54 Q8 48 9 29 M0 58 Q11 52 14 36',2.4)
-   }
-  });
-  part(elbow,cuff,0,()=>{
-   paint('#493b31','M-21 -27 Q-26 -57 -25 -87 L-12 -108 Q11 -94 20 -58 Q30 -36 21 -17Z',4);
-   paint('#332923','M-23 -79 L-9 -43 L10 -33 L-19 -27Z',0);
-   paint('#594637','M-22 -31 Q-9 -43 21 -32 Q30 -28 26 -10 L23 4 Q6 -3 -20 6 Q-30 4 -22 -31Z',4);
-   paint(null,'M-16 -29 Q-2 -36 15 -30',2.4,'#826652')
-  })
- })
-}
-function depthFrame(back,i){
- const pivot=back?657:250;
- return cel('depth'+back+i,410,520,()=>{
-  ctx.translate(205,18);ctx.scale(.567,.567);
-  const bob=[8,13,7,0,0,4][i%6];
-  function sheet(){ctx.drawImage(turn,pivot-182,0,364,864,-182,0,364,864)}
+// Expose the turnaround paintings at their original resolution. Each step moves
+// the boots, trouser folds and hands together with their painted shadows.
+function depthFrame(back,i,amount=1){
+ const mid=back?617:210;
+ return motionCel(amount===1?'turn-'+back+'-'+i:null,370,860,()=>{
+  ctx.translate(185-mid,0);
+  function layer(cut){
+   ctx.save();ctx.clip(new Path2D(cut));ctx.drawImage(turn,-40,0);ctx.restore()
+  }
+  const bob=Math.round(amount*[4,8,3,0,0,2][i%6]);
+  const step=[15,11,5,-3,-10,-14,-16,-12,-4,6,11,14],lift=[0,0,0,0,0,4,15,29,35,26,15,4];
+  const each=fn=>{for(const left of [true,false])fn(left,left?i:(i+6)%12)};
+  if(amount===.25){
+   // Last exposure: keep the planted foot and upper body on the original
+   // turnaround, with only the free boot yet to reach the cobbles.
+   const split=back?614:211,free=lift[i]>lift[(i+6)%12]||(!lift[i]&&!lift[(i+6)%12]&&step[i]<0);
+   const x=free?mid-185:split,w=free?split-x:mid+185-split;
+   ctx.save();ctx.beginPath();ctx.rect(mid-185,0,370,860);ctx.rect(x,711,w,149);ctx.clip('evenodd');
+   ctx.drawImage(turn,-40,0);ctx.restore();
+   ctx.drawImage(turn,x+40,715,w,145,x,711,w,145);
+   return
+  }
+  // Dark lining visible between the legs and behind the arm's arc.
   if(!back){
-   paint('#372b25','M-110 268 Q-137 392 -165 572 L-130 545 L-113 623 L-91 582 L-65 616 L-26 586 L29 611 L69 571 L93 618 L111 603 L144 571 L149 598 L140 396 L108 295Z',4)
+   paint('#34281f','M92 315 L125 261 L293 266 L321 322 L323 395 L345 510 L302 553 L272 583 L214 572 L129 586 L56 553 L87 388Z',3);
+   paint('#554333','M90 379 L106 381 L108 525 L65 530Z M315 360 L351 542 L300 545Z',0);
+   layer('M26 360 L97 360 L86 486 L106 520 L130 523 L133 505 L151 585 L151 680 H26Z M327 397 L365 547 V676 L272 660 L277 522 L310 520 L330 492 L327 450Z M191 551 L212 474 L230 575 L231 660 L191 660Z')
   }
-  straightLeg(-1,i,back);straightLeg(1,(i+6)%12,back);
-  ctx.save();ctx.translate(0,bob-10);
-  const arms=()=>{depthArm(-1,i,back);depthArm(1,(i+6)%12,back)};
-  // From behind, the arms pass under the cloak. From the front they
-  // cross over the belt and bag, below the folded shoulder cape.
-  if(back)arms();
-  ctx.save();
-  ctx.clip(new Path2D(back?
-   'M-180 0 H180 V298 H108 L86 350 L89 390 L98 456 L108 520 L180 530 V664 L93 660 L80 606 L72 640 L38 595 L20 616 L1 667 L-22 611 L-35 628 L-38 610 L-55 596 L-88 627 L-92 647 H-181 V542 H-124 L-104 456 L-91 385 L-90 354 L-111 300 H-180Z':
-   'M-180 0 H180 V308 L97 310 L70 318 L67 361 L75 378 L82 426 L64 453 L44 437 L0 454 L-30 443 L-37 490 L-79 479 L-89 444 L-76 386 L-69 336 L-106 314 H-180Z'));
-  sheet();ctx.restore();
-  if(back){
-   // Visible cloak edges continue over the retreating hands.
-   shape('#584537','M84 376 L90 390 L123 546 L101 527Z M-86 375 L-91 375 L-131 552 L-110 542Z',0);
-   paint(null,'M87 372 Q96 427 123 546 M-91 377 Q-100 438 -131 552',3.5)
-  }else{
-   paint(null,'M-89 445 Q-92 473 -79 475 L-39 480 L-30 445',3);
-   arms();
-   ctx.clip(new Path2D('M-165 133 H165 V332 L108 330 L99 303 Q81 276 12 237 Q-79 273 -112 324 L-165 341Z'));
-   sheet()
-  }
-  ctx.restore()
+  each((left,n)=>{
+   const stride=step[n]*(back?-1:1);
+   const x=Math.round((left?-1:1)*stride*.23*amount),y=Math.round((stride-lift[n])*amount);
+   const thigh=back?(left?566:661):(left?181:243);
+   shape(null,'M'+thigh+' 419 L'+(thigh+x)+' '+(580+y),42,'#35333c');
+   part(x,y,0,()=>layer(back?
+    left?'M536 604 L555 596 L571 633 L594 639 L606 670 L596 856 H478 V721 L534 693Z':
+     'M634 630 L648 616 L676 619 L689 604 L701 643 L702 680 L747 767 V854 H625Z':
+    left?'M154 473 L186 465 L189 420 L214 445 L192 606 L207 665 L202 859 H80 V725 L123 680 L139 643 L149 595Z':
+     'M214 441 L248 410 L267 452 L279 592 L290 652 L307 721 L341 803 V858 L226 856 L214 662 L230 606Z'))
+  });
+  part(0,bob,0,()=>{
+   function arm(left,n){
+    const side=left?-1:1;
+    const reach=swing[n]*amount*(back?1:-1);
+    const shoulder=mid+side*(back?88:85);
+    const elbow=mid+side*(back?107:91);
+    const a=side*reach*(back?.1:.065),bend=side*reach*(back?.075:.174);
+    const hand=back?
+     left?'M480 355 L529 362 L508 441 L513 462 L502 493 L494 512 L472 515Z':
+      'M704 363 L746 354 L762 526 L730 514 L722 490 L716 458 L723 441Z':
+     left?'M100 357 L140 357 L118 443 L128 459 L130 504 L121 518 L106 513 L85 485Z':
+      'M282 355 L315 355 L331 482 L316 514 L292 517 L287 479 L298 438Z';
+    const sleeve=back?
+     left?'M479 301 L511 254 L521 314 L527 389 L485 383Z':
+      'M697 332 L722 261 L756 371 L711 392Z':
+     left?'M88 343 L145 280 L155 337 L145 383 L117 371 L92 380Z':
+      'M264 280 L310 315 L325 373 L301 368 L279 379 L263 344Z';
+    pivot(shoulder,275,a,()=>{
+     const rise=Math.round(Math.max(0,reach)*29);
+     part(0,-rise,0,()=>pivot(elbow,368,bend,()=>layer(hand)));
+     layer(sleeve)
+    })
+   }
+   if(back){
+    each(arm);
+    layer('M435 0 H786 V253 L735 250 L737 299 L712 345 L705 382 L714 456 L722 516 L748 603 L720 680 L691 679 L674 603 L651 664 L633 626 L616 674 L596 619 L582 661 L552 598 L536 674 L487 670 L473 560 L498 514 L515 449 L526 383 L514 310 L491 290 L498 245 H435Z')
+   }else{
+    layer('M51 0 H360 V293 L313 307 L274 290 L267 340 L282 377 L269 384 L266 409 L293 416 L290 444 L264 445 L243 459 L219 447 L183 459 L179 480 L129 477 L124 449 L133 399 L157 366 L151 298 L108 330 L82 332Z');
+    layer('M248 382 L262 377 L276 364 L287 373 L279 414 L293 417 L292 432 L255 441Z');
+    each(arm);
+    layer('M60 0 H333 V282 L322 333 L295 304 L220 242 L173 270 L136 298 L93 343 L60 351Z')
+   }
+  })
  })
 }
 function specialPose(walk){
  const p=player;
  if(p.depth&&(walk||(!speaking&&t>=p.until))){
   const back=p.depth<0;
-  if(walk){
-   ctx.drawImage(depthFrame(back,Math.round(p.phase*12)%12),-205,-500)
-  }else{
-   const mid=back?657:250;
+  const amt=walk?Math.min(1,Math.ceil(Math.min(p.travel,p.remaining)/4)/4):0;
+  const mid=back?657:250;
+  if(amt)ctx.drawImage(depthFrame(back,Math.round(p.phase*12)%12,amt),-105,-482,210,488);
+  else{
    ctx.drawImage(turn,mid-185,0,370,860,-105,-482,210,488);
    if(!back)blink(true)
   }
@@ -459,7 +474,11 @@ function specialPose(walk){
   const age=t-p.since,cycle=Math.floor(age/21),f=Math.floor((age%21-17.5)*10);
   if(f>=0&&f<24){
    const check=cycle%2===0;
-   if(f<2||f>21){ctx.drawImage(travelerFrame(3,0,check?'chat':'reach',f===0||f===23?.32:.72),-221,-503)}
+   // He turns forward to inspect his bag or scratch his head. These drawings
+   // already carry the dagger on his anatomical left.
+   if(p.dir<0)ctx.scale(-1,1);
+   if(p.dir<0&&(f<2||f>21))ctx.drawImage(turn,65,0,370,860,-105,-482,210,488);
+   else if(f<2||f>21){ctx.drawImage(travelerFrame(3,0,check?'chat':'reach',f===0||f===23?.32:.72),-221,-503)}
    else if(check)ctx.drawImage(turn,885,0,387,863,-126,-477,218,486);
    else ctx.drawImage(turn,1330,0,387,863,-111,-478,218,486);
    if(f>=2&&f<=21&&!p.idleSound){p.idleSound=true;fx('cloth',.9,.48)}
@@ -469,20 +488,20 @@ function specialPose(walk){
  }
  return false
 }
+function extendedArm(x,y,angle){
+ part(x,y,angle,()=>{
+  ctx.clip(new Path2D('M-14 -13 Q3 -23 20 -12 L39 -15 L58 -10 L80 -11 L99 -12 L113 -24 H147 V24 H94 L62 20 L41 26 L15 29 L-12 18Z'));
+  ctx.drawImage(sprites,-1346,-657)
+ })
+}
 function bellAction(){
  const age=t-S.bellAt;
  if(S.bellAt==null||!(age>=0&&age<.94))return false;
  const i=Math.floor(age*12);
  // The shoulder is the only pivot. The grip follows the cord down and back up.
  const angles=[1.32,.87,.38,0,.054,.124,.15,.074,0,.38,.88,1.32];
- part(37,-338,angles[i],()=>{
-  ctx.clip(new Path2D('M-14 -13 Q3 -23 20 -12 L39 -15 L58 -10 L80 -11 L99 -12 L113 -24 H147 V24 H94 L62 20 L41 26 L15 29 L-12 18Z'));
-  ctx.drawImage(sprites,-1346,-657)
- });
- // The same standing legs, boots and cloak are held for all twelve cels.
- ctx.save();ctx.translate(-208,-996);
- ctx.clip(new Path2D('M89 510 H308 V675 L236 682 L239 713 L243 721 L244 744 L249 766 L253 764 L251 756 L255 754 L260 759 L281 738 L289 754 L275 781 L262 777 L261 773 L250 789 L251 827 H308 V1006 H89Z'));
- ctx.drawImage(sprites,0,0);ctx.restore();
+ extendedArm(37,-338,angles[i]);
+ ctx.drawImage(travelerFrame(3,0,'bell'),-221,-503);
  blink(false);
  return true
 }
