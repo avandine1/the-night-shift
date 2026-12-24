@@ -123,7 +123,8 @@ function soundFor(v,o,obj){
 
 // All traveler cels use the idle drawing's proportions. Anchor (0,995) is floor level.
 const player={x:552,y:646,dir:1,route:[],phase:0,pose:4,until:0,speed:0,travel:0,remaining:0};
-const height=()=>330+(player.y-620)*.46;
+const height=(y=player.y)=>330+(y-620)*.46;
+const strideLength=312,heelStrike=59;
 const outline='#180f13';
 function paint(c,d,w=2.6){shape(c,d,w,outline)}
 function clipCel(d){ctx.save();ctx.clip(new Path2D(d));ctx.drawImage(sprites,-208,0);ctx.restore()}
@@ -137,7 +138,7 @@ const gait=[
 ];
 const swing=[1,.94,.65,.2,-.34,-.8,-1,-.94,-.65,-.2,.34,.8];
 const mix=(from,to,f)=>from+(to-from)*f;
-function legCel(far,pose,dy,shift,weight){
+function legCel(far,pose,dy,shift,weight,closing){
  const side=far?1:-1;
  const [a,h,pitch,k,q]=pose;
  const ax=a,ay=962-h,hipX=side*16+shift,hipY=766+dy;
@@ -150,6 +151,12 @@ function legCel(far,pose,dy,shift,weight){
   paint(far?'#3c2821':'#493129','M-13 -65 Q-10 -35 -13 -2 L11 0 L13 -64Z');
   paint('#634535','M7 -56 L9 -13 L4 -9 L2 -51Z',0);
   part(0,0,pitch-rot,()=>{
+   if(closing&&(far||weight<.45)){
+    // Use the standing drawing's boots right through foot contact.
+    if(far)ctx.drawImage(sprites,208,941,91,56,-25,-18,91,56);
+    else ctx.drawImage(sprites,138,941,60,60,-31,-22,60,60);
+    return
+   }
    if(!far&&weight<.5){
     clipBoot(weight);
     return
@@ -195,6 +202,7 @@ function travelerArm(far,angle,bend){
  })
 }
 function travelerCel(frame,amt,gesture='',progress=1){
+ const closing=gesture==='land'||gesture==='short';
  const sway=swing[frame]*amt;
  const down=gesture==='bend'?progress:0;
  const dy=Math.round(amt*[8,11,5,0,0,4][frame%6]+down*58);
@@ -202,6 +210,13 @@ function travelerCel(frame,amt,gesture='',progress=1){
  const lift=amt*(.88+.12*cos(frame*pi/3));
  const key=(far)=>{
   const st=far?[25,4,0,26,868]:[-39,0,0,-26,871];
+  if(closing){
+   // Hold the leading boot at its world position as the other foot comes in.
+   const arc=4*amt*(1-amt);
+   const first=gesture==='short';
+   return far?[25+progress,4+(first?15*arc:0),-.12*amt**4,26+22*amt,868-3*amt]:
+    [-39-45*amt,11*amt+(first?0:19*arc),.24*amt+(first?0:.2*arc),-26+2*amt+15*arc,871-amt-10*arc]
+  }
   const step=gait[(frame+(far?6:0))%12];
   const crouch=far?[54,1,0,89,868]:[-54,6,.15,24,881];
   return step.map((v,i)=>mix(mix(st[i],v+(i===0||i===3?(far?6:-6):0),amt),crouch[i],down))
@@ -220,7 +235,7 @@ function travelerCel(frame,amt,gesture='',progress=1){
   paint('#392b24','M9 641 Q39 641 43 676 L37 700 L21 696Z');
   travelerArm(true,-.16-sway*.38-reach*1.57-talkPose*.67,-.04-.1*sway-talkPose*1.64-reach*.33-down*.76)
  });
- legCel(true,key(true),dy,shift,amt);legCel(false,key(false),dy,shift,amt);
+ legCel(true,key(true),dy,shift,amt,closing);legCel(false,key(false),dy,shift,amt,closing);
  upper(()=>{
   paint('#32303c','M-29 737 L29 738 L30 774 Q25 778 12 779 L5 784 L-20 781Z',0);
   paint(null,'M23 775 L6 781 L-4 781',1.6);
@@ -299,7 +314,7 @@ function drawPose(){
   poseLevel=Math.max(0,poseLevel-elapsed*6.8);
   if(!poseLevel)lastPose=wanted
  }else if(lastPose!==4)poseLevel=Math.min(1,poseLevel+elapsed*7.5);
- part(x,y,0,()=>{
+ part(Math.round(x),Math.round(y),0,()=>{
   ctx.scale((player.depth?1:dir)*h/469,h/469);
   dot(0,-4,110,13,'#12072857');dot(0,-4,81,9,'#140b2669');
   if(bellAction()||specialPose(walk))return;
@@ -307,11 +322,18 @@ function drawPose(){
    const gesture=['chat','bend','reach'][lastPose-5];
    ctx.drawImage(travelerFrame(3,0,gesture,poseLevel<.52?.32:.72),-221,-503);return
   }
-  if(lastPose===4&&(walk||player.blend>0)){
-   const index=Math.round(player.phase*12)%12;
-   player.blend=walk?clamp(Math.min(player.travel/59,player.remaining/64),0,1):Math.max(0,player.blend-6*elapsed);
-   const amt=Math.round(4*player.blend)/4;
-   if(amt>0){ctx.drawImage(travelerFrame(index,amt),-221,-503);return}
+  if(lastPose===4&&walk){
+   const left=player.remaining*469/h,travel=player.travel*469/h;
+   if(left<=heelStrike&&travel>=left||left+travel<=2*heelStrike){
+    const distance=Math.round(Math.min(left,travel));
+    // Draw directly so precise ankle spacing does not fill the frame cache.
+    part(0,-995,0,()=>travelerCel(6,distance/heelStrike,travel<left?'short':'land',distance))
+   }else{
+    const index=Math.round(player.phase*12)%12;
+    const amt=Math.min(1,Math.ceil(4*travel/heelStrike)/4);
+    ctx.drawImage(travelerFrame(index,amt),-221,-503)
+   }
+   return
   }
   const [sx,sy,w,sh,pivot]=[[89,510,219,496,119],[402,510,312,495,153],[741,646,357,353,184],[1150,515,361,490,155]][lastPose-4];
   ctx.drawImage(sprites,sx,sy,w,sh,-pivot,-sh+10,w,sh)
@@ -424,7 +446,7 @@ function specialPose(walk){
  const p=player;
  if(p.depth&&(walk||(!speaking&&t>=p.until))){
   const back=p.depth<0;
-  if(walk&&p.remaining>5&&p.travel>4){
+  if(walk){
    ctx.drawImage(depthFrame(back,Math.round(p.phase*12)%12),-205,-500)
   }else{
    const mid=back?657:250;
@@ -482,13 +504,12 @@ const guardX=1306;
 const villageOrigin=1225,west=1340;
 const inn={x:-west-2,y:-139,scale:.63};
 const mug={x:-west+497,y:12,scale:.47};
-function camera(dt){
- const goal=clamp(515-player.x,0,west);
- cam+= (goal-cam)*(1-Math.exp(-dt*9));
- if(Math.abs(cam-goal)<.2)cam=goal;
+function camera(){
+ // The walk already eases in and out. Keep the world in step with the boots.
+ cam=clamp(515-player.x,0,west);
  if(speaking&&!choosing)words.style.left=clamp(((speaker==='bear'?guardX:player.x)+cam)/16.72,25.5,74.5)+'%'
 }
-const parallax=.068,moonX=919-west*(1-parallax);
+const parallax=.068,moonX=826,moonY=107;
 function horizonOffset(){return -Math.round(cam)*parallax}
 function flag(x,y,width,height){
  part(x,y,0,()=>{
@@ -665,11 +686,24 @@ function movingBell(){
 }
 function panorama(){
  return cel('valley',west+1672,520,()=>{
-  // Single fixed plate, with the moon above the well and the bridge to the east.
-  ctx.translate(west+moonX,88);ctx.scale(.76,.75);ctx.translate(-538,-150);
+  // Lay out the valley and the reversed sky once, then scroll the finished plate.
+  const hills=919+west*parallax;
+  ctx.save();ctx.translate(hills,88);ctx.scale(.76,.75);ctx.translate(-538,-150);
   ctx.drawImage(landscape,0,0,956,724,0,0,956,724);
   ctx.drawImage(landscape,955,0,976,724,955,0,1279,724);
-  ctx.drawImage(landscape,1930,0,242,724,2233,0,537,724)
+  ctx.drawImage(landscape,1930,0,242,724,2233,0,537,724);
+  ctx.restore();
+  const sky=document.createElement('canvas');sky.width=west+1672;sky.height=285;
+  const skyCtx=sky.getContext('2d');
+  skyCtx.translate(west+moonX,moonY);skyCtx.scale(-.76,.75);skyCtx.translate(-538,-150);
+  skyCtx.drawImage(landscape,0,0,300,400,-104,0,404,400);
+  skyCtx.drawImage(landscape,299,0,657,400,299,0,657,400);
+  skyCtx.drawImage(landscape,955,0,1217,400,955,0,1940,400);
+  skyCtx.resetTransform();
+  const fade=skyCtx.createLinearGradient(0,207,0,282);
+  fade.addColorStop(0,'#000');fade.addColorStop(1,'transparent');
+  skyCtx.globalCompositeOperation='destination-in';skyCtx.fillStyle=fade;skyCtx.fillRect(0,0,sky.width,sky.height);
+  ctx.drawImage(sky,0,0)
  })
 }
 function drawLand(){
@@ -720,23 +754,24 @@ function speechNow(){
 }
 function bearCrest(x,y,h){
  part(x,y,0,()=>{
-  ctx.scale(h/104,h/104);
-  const gold=ctx.createLinearGradient(-14,-49,18,50);
-  gold.addColorStop(0,'#ffe491');gold.addColorStop(.5,'#e8a642');gold.addColorStop(1,'#ae6025');
-  for(const side of [-1,1]){
-   dot(side*38,-32,19,19,gold,4);
-   dot(side*38,-32,10,10,'#6c331b')
-  }
-  shape(gold,'M0 -44 C-31 -45 -44 -24 -46 -3 L-51 10 L-44 8 Q-44 27 -28 35 L-30 29 Q-21 45 0 50 Q21 45 30 29 L28 35 Q44 27 44 8 L51 10 L46 -3 C44 -24 31 -45 0 -44Z',4);
-  shape(null,'M-35 -19 Q-23 -43 10 -39',3,'#ffedaa');
+  // A single thread colour throughout. Omit the fine curls on the small buckle.
+  const small=h<40;
+  ctx.scale(h/110,h/110);
+  const line=(d,w=3)=>shape(null,d,small?Math.max(5,w):w,'#ffcf77');
+  line('M-15 9 C-16 2 16 2 15 9 Q13 17 0 20 Q-13 17 -15 9 Z M0 20 V25',3.5);
+  if(!small)line('M0 -36 L5 -26 L0 -15 L-5 -26 Z M0 40 L0 45',2.5);
   for(const s of [-1,1])part(0,0,0,()=>{
    ctx.scale(s,1);
-   shape('#411f16','M8 -6 Q21 -17 34 -12 L26 -7 Q24 3 14 1Z',0);
-   shape('#8c461d','M35 -4 Q46 17 23 30 Q33 20 35 -4Z',0)
-  });
-  shape('#ffce71','M0 1 Q19 0 24 20 Q27 34 11 34 Q0 46 -11 34 Q-27 34 -24 20 Q-19 0 0 1Z',2.6,'#894619');
-  shape('#371b18','M-14 12 C-16 4 16 4 14 12 Q13 21 0 22 Q-13 21 -14 12Z',1.5);
-  shape(null,'M-13 30 Q-4 33 0 24 Q4 33 13 30 M0 21 V25',3.6,'#361917')
+   line('M20 -40 C36 -65 71 -38 45 -18 M0 -44 C25 -45 42 -31 45 -11 Q47 0 54 6 L45 5 Q46 20 29 33 L31 24 Q23 44 0 52',3.8);
+   line('M0 25 C7 35 25 31 20 15 Q18 7 10 0 M9 -6 Q19 -16 32 -14 Q23 -1 15 -5 Z',3.2);
+   if(small)return;
+   line('M30 -35 C39 -47 52 -33 42 -26 M0 35 Q8 38 14 35 M5 -7 C7 -24 26 -20 25 -28 C24 -34 14 -34 15 -28 Q16 -25 19 -27',2.5);
+   line('M29 -6 C40 -11 41 5 34 12 C26 21 19 4 29 3 Q34 3 31 7 M38 10 Q38 18 31 21',2.6);
+   if(h>80){
+    line('M23 -50 Q10 -48 0 -59 Q0 -49 10 -46 M51 15 C57 34 27 36 35 47 C42 55 52 40 43 40 Q40 40 41 43 M35 39 Q26 38 16 50 Q8 58 0 58',2.3);
+    line('M50 31 L54 37 L58 30 L54 25 Z M0 58 Q12 62 0 72',2.3)
+   }
+  })
  })
 }
 function guardSword(){
@@ -849,7 +884,7 @@ const nameOf=o=>o==='letter'&&S.read?'royal decree':o==='key'?'iron key':names[o
 function target(x,y){
  if(x+cam<82&&y>540&&cam<west-4)return 'west';
  if(x+cam>1590&&y>540&&cam>4)return 'east';
- if(Math.hypot(x-horizonOffset()-moonX,y-88)<71)return 'moon';
+ if(Math.hypot(x-horizonOffset()-moonX,y-moonY)<66)return 'moon';
  if(x<0){
   if(x>-585&&x< -218&&y>158&&y<653)return 'well';
   if(x>mug.x+64&&x<mug.x+210&&y>mug.y+60&&y<mug.y+217)return 'sign';
@@ -1064,10 +1099,21 @@ function walk(x,y,action=null){
   p.route=x>p.x?p.route.concat(points):points.concat(p.route)
  }
  p.route.push([x,y]);
- if(p.resting!==false){p.phase=.19;p.travel=0;p.speed=0}
- p.resting=false;
  let from=p;p.remaining=0;
  for(const [x,y] of p.route){p.remaining+=Math.hypot(x-from.x,y-from.y);from={x,y}}
+ // Count the gait back from the final heel strike. On a new click mid-stride,
+ // keep the current phase and spread the correction across the remaining walk.
+ const scale=height(y)/469;
+ const lead=.5+heelStrike/strideLength;
+ p.stride=strideLength*scale;
+ const start=lead-p.remaining/p.stride;
+ if(p.resting!==false){
+  p.phase=(start%1+1)%1;p.travel=0;p.speed=0
+ }else if(p.remaining>120){
+  const turns=lead-p.phase+Math.round(p.phase-start);
+  if(turns>0)p.stride=p.remaining/turns
+ }
+ p.resting=false;
  refresh()
 }
 function step(dt){
@@ -1077,16 +1123,20 @@ function step(dt){
  S.angle=clamp(S.angle+(S.open?1:-1)*dt*1.4,0,1);
  if(!player.route.length){player.resting=true;return}
  const p=player,[x,y]=p.route[0],dx=x-p.x,dy=y-p.y,d=Math.hypot(dx,dy);
- p.depth=Math.abs(dy)>Math.abs(dx)*.86?Math.sign(dy):0;
+ const depth=Math.abs(dy)>Math.abs(dx)*.86?Math.sign(dy):0;
+ if(depth&&(!p.depth||p.travel===0))p.phase=.19;
+ p.depth=depth;
  p.speed=Math.min(p.depth?94:265,p.speed+dt*1260,Math.max(50,Math.sqrt(1900*p.remaining)));
  const ds=Math.min(d,dt*p.speed);
  if(Math.abs(dx)>1)p.dir=dx<0?-1:1;
  if(d>0){
-  const old=p.phase;p.x+=dx*ds/d;p.y+=dy*ds/d;p.phase=(p.phase+ds/((p.depth?118:312)*height()/469))%1;p.travel+=ds;p.remaining=Math.max(0,p.remaining-ds);
+  const old=p.phase;p.x+=dx*ds/d;p.y+=dy*ds/d;p.phase=(p.phase+ds/(p.depth?118*height()/469:p.stride))%1;p.travel+=ds;p.remaining=Math.max(0,p.remaining-ds);
   if(Math.floor(old*2)!==Math.floor(p.phase*2))stoneStep()
  }
  if(ds>=d){
+  p.x=x;p.y=y;
   p.route.shift();if(!p.route.length){
+   p.speed=p.remaining=p.phase=0;p.resting=true;
    const job=pending;pending=null;
    if(job){p.depth=0;p.dir=job.dir;job.run()}refresh()
   }
@@ -1151,7 +1201,7 @@ document.onkeydown=e=>{
 };
 let last=0;
 function frame(ms){
- const dt=last?Math.min((ms-last)*.001,.06):0;last=ms;t+=dt;step(dt);camera(dt);updateHover();frameIdle();draw();requestAnimationFrame(frame)
+ const dt=last?Math.min((ms-last)*.001,.06):0;last=ms;t+=dt;step(dt);camera();updateHover();frameIdle();draw();requestAnimationFrame(frame)
 }
 Promise.all([world,sprites,icons,turn,village,landscape,facade,guardArt].map(i=>i.decode())).then(()=>{
  setExpression();ctx.lineJoin=ctx.lineCap='round';ctx.imageSmoothingQuality='high';refresh();$('#loading').hidden=true;requestAnimationFrame(frame)
