@@ -164,6 +164,8 @@ function walkingLeg(far,pose,dy,shift,amt){
   ctx.translate(-knee,-joint);
   costume(far?'M126 267 L153 263 L160 312 H183 V378 L155 384 L131 384 L122 372 L130 347 L127 308Z':
     'M89 301 Q104 301 109 285 L113 260 L128 274 L112 350 L114 374 L102 386 L76 383 L69 370 L84 341Z')
+  // Complete the trouser contour exposed when the bag is on the far side.
+  if(far&&player.dir<0)paint(null,'M153 264 Q158 281 160 314',2.3)
  });
  part(kx,ky,shin,()=>{
   // Register the cuff to the knee so it cannot separate on long steps.
@@ -215,7 +217,7 @@ function nearDagger(){
 }
 function travelGear(left,sway,bob){
  if(left){
-  part(235,bob,0,()=>{ctx.scale(-1,1);satchel()});
+  // The right hip is hidden behind his torso from this angle.
   nearDagger()
  }else{
   part(0,bob,0,()=>pivot(102,234,.08*sway,satchel));
@@ -275,7 +277,7 @@ function travelerCel(frame,amt,gesture='',progress=1,cape=0){
  upper(()=>{
   swingCape(lift*.23+trail);
   if(left&&reach){
-   // The free hand reaches past the satchel, with the blade on the near hip.
+   // The free hand reaches forward with the blade on the near hip.
    extendedArm(156,148,(1-reach)*1.4)
   }else if(left&&talkPose){
    part(153,158,(1-talkPose)*1.35,()=>{
@@ -299,10 +301,12 @@ function travelerCel(frame,amt,gesture='',progress=1,cape=0){
   paint('#38363f','M94 230 L147 229 L153 265 L127 275 L114 285 L91 266Z',0);
   costume('M112 229 H146 L153 259 L156 268 L134 273 L125 279 L113 276Z');
   paint('#49392e','M62 205 L99 154 L144 143 Q158 152 151 213 L150 227 L81 228Z',2);
-  costume('M88 176 L131 131 L149 147 L151 207 L156 218 L156 236 L163 266 L154 276 L145 236 L112 236 L88 232 L91 201Z');
+  const hem=left?'L145 236':'L163 266 L154 276 L145 236';
+  costume('M88 176 L131 131 L149 147 L151 207 L156 218 L156 236 '+hem+' L112 236 L88 232 L91 201Z');
   if(left){
    part(249,0,0,()=>{ctx.scale(-1,1);costume('M99 155 L126 142 L144 153 L149 214 L146 218 L99 218Z')});
-   paint('#633f2b','M137 217 L146 216 L151 232 L143 236Z',1.9);
+   paint(null,'M153 235 Q157 248 154 266',2.4);
+   paint('#633f2b','M137 217 L146 216 L155 224 L155 234 L147 231Z',1.9);
    paint('#513628','M74 219 L104 218 L102 234 L74 234Z',2)
   }
   travelGear(left,sway,Math.round(2*amt*sin(frame*pi/3)));
