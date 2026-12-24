@@ -12,7 +12,8 @@ canvas,#scene{position:absolute;inset:0;width:100%;height:100%;display:block}
 button{font:inherit;font-weight:bold;color:inherit;cursor:pointer;border:0;background:none;padding:0;text-shadow:0 .1em .08em #070116;transition:color .1s}
 button:focus-visible{outline:.15cqw dashed #ffda86;outline-offset:-.3cqw}
 #commands{display:grid;grid-template-columns:repeat(3,1fr);position:absolute;top:86.7%;left:1.2%;width:43.5%;height:12.2%;font-size:1.78cqw;letter-spacing:.05em}
-button:hover,button.selected{color:#ffe04e;text-shadow:0 0 .45em #ff982761,0 .1em .08em #090321}
+button:hover,button.selected,button.suggested{color:#ffe04e;text-shadow:0 0 .45em #ff982761,0 .1em .08em #090321}
+#commands button.selected{text-decoration:underline;text-underline-offset:.13em;text-decoration-thickness:.07em}
 #items{position:absolute;top:87.7%;left:46.97%;width:50.65%;height:10.2%;display:flex}
 #items button{width:19.2%;margin:0 .4%;border-radius:.85cqw}
 #items button:not(:disabled):is(:hover,.selected){box-shadow:inset 0 0 1cqw #ffb7499c;outline:.18cqw solid #ffe165;outline-offset:-.2cqw}
@@ -340,19 +341,76 @@ function straightLeg(side,phase,back){
   })
  })
 }
+// The first leg is forward at phase 0. The hand on that side trails it.
+// Each row gives the elbow offset, wrist offset and wrist height in sheet units.
+const forwardArms=[
+ [0,115,454],[1,115,457],[3,114,460],[3,108,457],
+ [0,98,442],[-5,84,417],[-8,74,397],[-7,76,400],
+ [-5,85,416],[-1,98,437],[1,107,447],[1,113,451]
+];
+const rearArms=[
+ [8,142,416],[7,141,426],[5,138,440],[3,132,452],
+ [-1,123,448],[-4,111,437],[-6,104,429],[-5,108,432],
+ [-2,117,443],[2,130,451],[4,137,443],[7,141,426]
+];
+function depthArm(side,phase,back){
+ const [offset,wrist,y]=(back?rearArms:forwardArms)[phase];
+ const reach=back?swing[phase]:-swing[phase];
+ const elbow=(back?108:94)+offset,cuff=377-10*Math.max(0,reach);
+ const skin=reach<-.32?'#ca8866':'#e5a17b';
+ part(0,0,0,()=>{
+  ctx.scale(side,1);
+  const forearm='M'+elbow+' '+(cuff-16)+' Q'+((elbow+wrist)/2+3)+' '+((cuff+y)/2)+' '+wrist+' '+(y+6);
+  shape(null,forearm,31,outline);shape(null,forearm,24,skin);
+  part(wrist,y,(elbow-wrist)*.006,()=>{
+   if(reach>.3){
+    paint(skin,'M-12 -4 Q-25 9 -23 24 Q-20 36 -14 32 L-11 42 Q1 52 12 43 Q22 37 18 20 L11 -4',3.8);
+    paint('#b97253','M-12 21 Q-4 36 17 28 L13 42 Q-7 54 -12 38Z',0);
+    paint(null,'M-14 32 L-12 18 M-5 34 L-3 44 M5 34 L6 44 M13 32 L13 40',2.6)
+   }else{
+    paint(skin,'M-12 -5 Q-22 10 -18 36 Q-13 45 -9 35 L-8 27 L-6 43 Q-12 52 -14 57 Q-8 64 0 59 Q20 49 17 20 L12 -4',3.8);
+    paint(null,'M-6 43 Q2 34 0 23 M-5 54 Q8 48 9 29 M0 58 Q11 52 14 36',2.4)
+   }
+  });
+  part(elbow,cuff,0,()=>{
+   paint('#493b31','M-21 -27 Q-26 -57 -25 -87 L-12 -108 Q11 -94 20 -58 Q30 -36 21 -17Z',4);
+   paint('#332923','M-23 -79 L-9 -43 L10 -33 L-19 -27Z',0);
+   paint('#594637','M-22 -31 Q-9 -43 21 -32 Q30 -28 26 -10 L23 4 Q6 -3 -20 6 Q-30 4 -22 -31Z',4);
+   paint(null,'M-16 -29 Q-2 -36 15 -30',2.4,'#826652')
+  })
+ })
+}
 function depthFrame(back,i){
  const pivot=back?657:250;
  return cel('depth'+back+i,410,520,()=>{
   ctx.translate(205,18);ctx.scale(.567,.567);
   const bob=[8,13,7,0,0,4][i%6];
-  function sheet(){ctx.drawImage(turn,pivot-182,0,364,864,-182,-10+bob,364,864)}
+  function sheet(){ctx.drawImage(turn,pivot-182,0,364,864,-182,0,364,864)}
   if(!back){
    paint('#372b25','M-110 268 Q-137 392 -165 572 L-130 545 L-113 623 L-91 582 L-65 616 L-26 586 L29 611 L69 571 L93 618 L111 603 L144 571 L149 598 L140 396 L108 295Z',4)
   }
   straightLeg(-1,i,back);straightLeg(1,(i+6)%12,back);
+  ctx.save();ctx.translate(0,bob-10);
+  const arms=()=>{depthArm(-1,i,back);depthArm(1,(i+6)%12,back)};
+  // From behind, the arms pass under the cloak. From the front they
+  // cross over the belt and bag, below the folded shoulder cape.
+  if(back)arms();
   ctx.save();
-  ctx.clip(new Path2D(back?'M-181 0 H181 V698 L98 694 L83 614 L72 647 L39 603 L23 620 L24 697 H-19 L-37 629 L-55 600 L-88 631 L-80 692 H-181Z':'M-180 0 H180 V525 H90 L81 433 L44 437 L0 454 L-30 443 L-37 490 L-177 543Z'));
-  sheet();ctx.restore()
+  ctx.clip(new Path2D(back?
+   'M-180 0 H180 V298 H108 L86 350 L89 390 L98 456 L108 520 L180 530 V664 L93 660 L80 606 L72 640 L38 595 L20 616 L1 667 L-22 611 L-35 628 L-38 610 L-55 596 L-88 627 L-92 647 H-181 V542 H-124 L-104 456 L-91 385 L-90 354 L-111 300 H-180Z':
+   'M-180 0 H180 V308 L97 310 L70 318 L67 361 L75 378 L82 426 L64 453 L44 437 L0 454 L-30 443 L-37 490 L-79 479 L-89 444 L-76 386 L-69 336 L-106 314 H-180Z'));
+  sheet();ctx.restore();
+  if(back){
+   // Visible cloak edges continue over the retreating hands.
+   shape('#584537','M84 376 L90 390 L123 546 L101 527Z M-86 375 L-91 375 L-131 552 L-110 542Z',0);
+   paint(null,'M87 372 Q96 427 123 546 M-91 377 Q-100 438 -131 552',3.5)
+  }else{
+   paint(null,'M-89 445 Q-92 473 -79 475 L-39 480 L-30 445',3);
+   arms();
+   ctx.clip(new Path2D('M-165 133 H165 V332 L108 330 L99 303 Q81 276 12 237 Q-79 273 -112 324 L-165 341Z'));
+   sheet()
+  }
+  ctx.restore()
  })
 }
 function specialPose(walk){
@@ -425,7 +483,8 @@ function camera(dt){
  if(Math.abs(cam-goal)<.2)cam=goal;
  if(speaking&&!choosing)words.style.left=clamp(((speaker==='bear'?guardX:player.x)+cam)/16.72,25.5,74.5)+'%'
 }
-function horizonOffset(){return -Math.round(cam)*.046}
+const parallax=.068,moonX=919-west*(1-parallax);
+function horizonOffset(){return -Math.round(cam)*parallax}
 function flag(x,y,width,height){
  part(x,y,0,()=>{
   ctx.scale(width/24,height/10);
@@ -574,7 +633,7 @@ function banner(){
   const end=-5-d;
   shape(cloth,'M-2 1 L134 -43 Q127 3 136 72 L'+(137-d)+' '+(151+h)+' L'+(101-d)+' '+(113+h)+' L'+(70-d)+' '+(196+h)+' L'+(34-d)+' '+(132+h)+' L'+end+' '+(177+h)+' Q-2 75 -2 1Z',4,'#281326');
   shape(null,'M1 4 L130 -36 Q123 5 132 74 L'+(133-d)+' '+(140+h)+' L'+(99-d)+' '+(105+h)+' L'+(70-d)+' '+(184+h)+' L'+(35-d)+' '+(124+h)+' L'+(end+5)+' '+(166+h)+' Q4 70 1 4Z',5,'#c98551');
-  lion(67-d*.53,59+h*.4,108)
+  bearCrest(67-d*.53,59+h*.4,94)
  })
 }
 function movingBell(){
@@ -602,7 +661,7 @@ function movingBell(){
 function panorama(){
  return cel('valley',west+1672,520,()=>{
   // Single fixed plate, with the moon above the well and the bridge to the east.
-  ctx.translate(west-359,88);ctx.scale(.76,.75);ctx.translate(-538,-150);
+  ctx.translate(west+moonX,88);ctx.scale(.76,.75);ctx.translate(-538,-150);
   ctx.drawImage(landscape,0,0,956,724,0,0,956,724);
   ctx.drawImage(landscape,955,0,976,724,955,0,1279,724);
   ctx.drawImage(landscape,1930,0,242,724,2233,0,537,724)
@@ -654,11 +713,25 @@ function startSpeech(text){
 function speechNow(){
  return speaking&&speaker==='bear'?speechFrames[Math.floor((performance.now()-speechStart)/100)]||0:0
 }
-function lion(x,y,h){
+function bearCrest(x,y,h){
  part(x,y,0,()=>{
-  ctx.scale(h/132,h/132);ctx.translate(-663,-912);
-  ctx.clip(new Path2D('M615 891 Q604 874 639 861 Q654 844 678 850 Q712 850 712 887 Q726 908 712 925 L706 943 L689 961 L661 978 L637 962 L621 954 L612 929 Q600 914 615 891Z'));
-  ctx.drawImage(guardArt,599,844,126,139,599,844,126,139)
+  ctx.scale(h/104,h/104);
+  const gold=ctx.createLinearGradient(-14,-49,18,50);
+  gold.addColorStop(0,'#ffe491');gold.addColorStop(.5,'#e8a642');gold.addColorStop(1,'#ae6025');
+  for(const side of [-1,1]){
+   dot(side*38,-32,19,19,gold,4);
+   dot(side*38,-32,10,10,'#6c331b')
+  }
+  shape(gold,'M0 -44 C-31 -45 -44 -24 -46 -3 L-51 10 L-44 8 Q-44 27 -28 35 L-30 29 Q-21 45 0 50 Q21 45 30 29 L28 35 Q44 27 44 8 L51 10 L46 -3 C44 -24 31 -45 0 -44Z',4);
+  shape(null,'M-35 -19 Q-23 -43 10 -39',3,'#ffedaa');
+  for(const s of [-1,1])part(0,0,0,()=>{
+   ctx.scale(s,1);
+   shape('#411f16','M8 -6 Q21 -17 34 -12 L26 -7 Q24 3 14 1Z',0);
+   shape('#8c461d','M35 -4 Q46 17 23 30 Q33 20 35 -4Z',0)
+  });
+  shape('#ffce71','M0 1 Q19 0 24 20 Q27 34 11 34 Q0 46 -11 34 Q-27 34 -24 20 Q-19 0 0 1Z',2.6,'#894619');
+  shape('#371b18','M-14 12 C-16 4 16 4 14 12 Q13 21 0 22 Q-13 21 -14 12Z',1.5);
+  shape(null,'M-13 30 Q-4 33 0 24 Q4 33 13 30 M0 21 V25',3.6,'#361917')
  })
 }
 function guardSword(){
@@ -695,6 +768,8 @@ function bear(){
     if(mouth>1)shape('#d37a75','M365 304 Q371 297 390 303 Q374 '+(mouth===3?321:312)+' 365 304Z',0)
    }
   });
+  dot(38.5,-137.5,15,16,'#402318');
+  bearCrest(38.5,-137.5,30);
   guardSword();
   ctx.globalCompositeOperation='source-atop';ctx.fillStyle='#12133438';ctx.fillRect(-116,-357,268,375)
  });
@@ -729,7 +804,7 @@ function inventory(){
   const x=873+168*i;
   ctx.save();ctx.translate(x,808);ctx.scale(.72,.72);ctx.translate(-x,-850);
  if(v==='coin'){coin(x,850,2);ctx.restore();return}
-  if(v==='seal'){lion(x,850,78);ctx.restore();return}
+  if(v==='seal'){bearCrest(x,850,78);ctx.restore();return}
   if(v==='letter'&&S.read){
     part(x,850,-.1,()=>{
      shape('#fce1ac','M-42 -46 L41 -43 L39 47 L-44 45Z',3);
@@ -760,7 +835,7 @@ function draw(){
 
 const verbs=['Give','Open','Close','Pick up','Look at','Talk to','Use','Push','Pull'];
 const S={bag:new Set(['letter','bread','key']),read:false,book:true,taken:false,delivered:false,rang:false,unlocked:false,open:false,angle:0,mark:0,won:false};
-const names={bear:'bear guard',gate:'toll barrier',bell:'brass bell',book:'ledger',window:'toll booth',barrel:'barrel',flowers:'flowers',moon:'moon',letter:'sealed letter',bread:'loaf of bread',key:'brass key',coin:'gold coin',seal:'lion seal',banner:'banner',road:'cobblestones',man:'myself',river:'river',arch:'castle gate'};
+const names={bear:'bear guard',gate:'toll barrier',bell:'brass bell',book:'ledger',window:'toll booth',barrel:'barrel',flowers:'flowers',moon:'moon',letter:'sealed letter',bread:'loaf of bread',key:'brass key',coin:'gold coin',seal:'bear seal',banner:'banner',road:'cobblestones',man:'myself',river:'river',arch:'castle gate'};
 let verb='',held='',hover='',pending=null,speaking=false,speaker='',queue=[],onDone=null,choosing=false;
 const pos={bear:[1120,622,1],gate:[1474,635,1],bell:[534,610,-1],book:[378,617,-1],window:[377,619,-1],barrel:[258,642,-1],flowers:[240,643,-1],coin:[250,641,1],arch:[1476,626,1],banner:[1394,620,1]};
 Object.assign(pos,{bell:[565,647,-1],well:[-248,677,-1],door:[-889,674,-1],sign:[-747,671,1]});
@@ -769,7 +844,7 @@ const nameOf=o=>o==='letter'&&S.read?'royal decree':o==='key'?'iron key':names[o
 function target(x,y){
  if(x+cam<82&&y>540&&cam<west-4)return 'west';
  if(x+cam>1590&&y>540&&cam>4)return 'east';
- if(Math.hypot(x-horizonOffset()+359,y-87)<71)return "moon";
+ if(Math.hypot(x-horizonOffset()-moonX,y-88)<71)return 'moon';
  if(x<0){
   if(x>-585&&x< -218&&y>158&&y<653)return 'well';
   if(x>mug.x+64&&x<mug.x+210&&y>mug.y+60&&y<mug.y+217)return 'sign';
@@ -795,7 +870,7 @@ function target(x,y){
  return 'road'
 }
 function point(e){let r=scene.getBoundingClientRect();return [(e.clientX-r.left)*1672/r.width-Math.round(cam),(e.clientY-r.top)*715/r.height]}
-function defaultVerb(o){
+function suggestedVerb(o){
  if(o==='east'||o==='west')return 'Walk to';
  if(o==='well')return 'Use';
  if(o==='door')return 'Open';
@@ -803,14 +878,19 @@ function defaultVerb(o){
  return ({bear:'Talk to',gate:S.open?'Close':'Open',arch:S.open?'Walk to':'Open',coin:'Pick up',bell:'Pull'})[o]||'Look at'
 }
 function refresh(){
- let action=verb||(hover&&hover!=='road'?defaultVerb(hover):'Walk to');
- let hint=action;
+ const suggestion=!verb&&hover&&hover!=='road'?suggestedVerb(hover):'';
+ let hint=verb||'Walk to';
  if(held)hint+=' '+nameOf(held)+(verb==='Give'?' to':' with');
- if(hover&&hover!==held&&(hover!=='road'||verb))hint+=' '+nameOf(hover);
+ if(hover&&hover!==held&&(verb||hover!=='road'&&!S.bag.has(hover)))hint+=' '+nameOf(hover);
  else if(!hover&&held)hint+=' …';
  else if(!hover&&verb==='Give')hint+=' an item to …';
  phrase.textContent=choosing?'Choose a reply':speaking?(speaker==='bear'?(S.delivered?'Captain Bramble':'Constable Bramble'):'Traveler')+'  ·  Click to continue':pending?pending.hint:player.route.length?'Walking…':hint;
- [...commands.children].forEach(b=>{b.classList.toggle('selected',!speaking&&b.textContent===action);b.setAttribute('aria-pressed',String(b.textContent===verb))});
+ for(const b of commands.children){
+  const chosen=b.textContent===verb;
+  b.classList.toggle('suggested',!speaking&&b.textContent===suggestion);
+  b.classList.toggle('selected',!speaking&&chosen);
+  b.setAttribute('aria-pressed',String(chosen))
+ }
  [...items.children].forEach((b,i)=>{b.disabled=!S.bag.has(slots[i]);b.classList.toggle('selected',slots[i]===held);b.setAttribute('aria-label',b.disabled?'Empty':nameOf(slots[i]))})
 }
 function cancel(){
@@ -844,7 +924,7 @@ function choose(){
   if(!S.delivered)say(['@Only the captain can let you through. I’m a mere constable.','Where’s the captain?','@Retired. I applied for the job. Still waiting for the post.',hint()],choose);
   else say(hint(),choose)
  }],
- ['What’s the lion for?',()=>say(['@The royal seal. It makes things official.','Anything?','@My lunch break is now an act of Parliament.'],choose)],
+ ['What’s the bear on your belt?',()=>say(['@The royal seal. It makes things official.','Anything?','@My lunch break is now an act of Parliament.'],choose)],
  [S.bag.has('letter')?'I have a letter for you.':'Carry on, Captain.',()=>S.bag.has('letter')?deliver():say('@With considerable dignity.')],
  ['I’ll be on my way.',()=>say('@Mind the well. Last week I had to fish out a knight.')]
  ];
@@ -907,10 +987,10 @@ function inspect(o){
  window:'The night clerk has left a ledger and a suspiciously sharp quill.',
  moon:'A full moon. No sign of my landlord turning back yet.',
  book:!S.book?'The toll ledger is closed.':S.signed?'There’s my stamp. Right below a very large paw print.':'“New appointments must be announced by ringing the brass bell.”',
- banner:'The royal lion. Odd choice for a regiment of bears.',
+ banner:'The royal bear. I think the guard sat for the portrait.',
  letter:S.read?'“Constable Bramble is hereby promoted to Captain of the Guard.”':'Addressed to Constable Bramble, the bear on duty.',
  bread:'Fresh from the royal bakery. Still warm.',key:'My iron key. It has a striped barrier engraved on the bow.',
- seal:'A brass seal bearing the royal lion. It matches the banner.',coin:'A gold crown. Heads on one side, tails on both.',
+ seal:'A brass seal in the shape of a bear’s head. It matches the banner.',coin:'A gold crown. Heads on one side, tails on both.',
  man:'One sword, two boots, no sense of direction.',river:'The river makes a splendid moat. At high tide it makes a splendid kitchen.',
  road:'Cobblestones. Laid by someone with a grudge against ankles.'};
  say(lines[o]||'Looks ordinary enough.')
@@ -1011,25 +1091,27 @@ function interact(o,x=0,y=0){
  if(S.bellAt!=null)return;
  if(speaking){advance();return}
  if(o==='west'||o==='east'){cancel();return walk(o==='west'?-842:645,o==='west'?673:640)}
- if(S.bag.has(o))fx('click',1.25,.36);
- const inBag=S.bag.has(o),v=verb||(o==='road'?'Walk to':defaultVerb(o)),obj=held;
+ const inBag=S.bag.has(o),v=verb||'Walk to',obj=held;
+ if(inBag&&!verb)return;
+ if(inBag)fx('click',1.25,.36);
  if(inBag&&!held&&(v==='Give'||v==='Use')){held=o;hover='';refresh();return}
  if(inBag&&o===held){held='';refresh();return}
  if(!inBag&&!held&&v==='Give'){say('Choose an item from my satchel, then who to give it to.');return}
  verb=held=hover='';player.route=[];pending=null;player.until=0;
+ // Plain clicks use the same stopping points as explicit interactions.
+ if(pos[o]&&(v!=='Look at'||o==='book')&&!(v==='Walk to'&&o==='arch'&&S.open)){
+  let [a,b,dir]=pos[o];
+  if(o==='bear'&&player.x>guardX){a=1478;dir=-1}
+  if(o==='gate'&&S.open){a=1122;b=610;dir=1}
+  return walk(a,b,{dir,run:()=>{if(v!=='Walk to')act(v,o,obj)},hint:v+' '+(obj?nameOf(obj)+(v==='Give'?' to ':' with '):'')+nameOf(o)})
+ }
  if(v==='Walk to'){
   if(o==='arch'&&S.open)return walk(1472,596,{dir:1,hint:'Walk through the gate',run:()=>say('Beyond lies the castle. That’s a journey for another night.')});
   x=clamp(x,112-west,1492);y=clamp(y,x<0?669:x<370?624:x>1126?607:568,685);
   if(Math.abs(x-guardX)<143&&y<649)y=653;
   S.mx=x;S.my=y;S.mark=t+.5;return walk(x,y)
  }
- let job=()=>{player.depth=0;act(v,o,obj)};
- if(!inBag&&pos[o]&&(v!=='Look at'||o==='book')){
-  let [a,b,dir]=pos[o];
-  if(o==='bear'&&player.x>guardX){a=1478;dir=-1}
-  if(o==='gate'&&S.open){a=1122;b=610;dir=1}
-  walk(a,b,{dir,run:job,hint:v+' '+(obj?nameOf(obj)+(v==='Give'?' to ':' with '):'')+nameOf(o)})
- }else job();
+ player.depth=0;act(v,o,obj);
  refresh()
 }
 for(const v of verbs){
@@ -1042,8 +1124,18 @@ slots.forEach(o=>{
  b.onpointerenter=()=>{if(!b.disabled){hover=o;refresh()}};b.onpointerleave=()=>{hover='';refresh()};
  b.onclick=()=>interact(o);items.append(b)
 });
-scene.onpointermove=e=>{const o=target(...point(e));scene.style.cursor=o==='road'?'default':'pointer';if(hover!==o){hover=o;refresh()}};
-scene.onpointerleave=()=>{hover='';refresh()};
+let pointer=null;
+function updateHover(){
+ if(!pointer||speaking)return;
+ const o=target(pointer.x-Math.round(cam),pointer.y);
+ scene.style.cursor=o==='road'?'default':'pointer';
+ if(hover!==o){hover=o;refresh()}
+}
+scene.onpointermove=e=>{
+ const [x,y]=point(e);
+ pointer={x:x+Math.round(cam),y};updateHover()
+};
+scene.onpointerleave=()=>{pointer=null;hover='';refresh()};
 scene.onclick=e=>{const p=point(e);interact(target(...p),...p)};
 talk.onclick=advance;
 document.oncontextmenu=e=>{e.preventDefault();cancel()};
@@ -1054,7 +1146,7 @@ document.onkeydown=e=>{
 };
 let last=0;
 function frame(ms){
- const dt=last?Math.min((ms-last)*.001,.06):0;last=ms;t+=dt;step(dt);camera(dt);frameIdle();draw();requestAnimationFrame(frame)
+ const dt=last?Math.min((ms-last)*.001,.06):0;last=ms;t+=dt;step(dt);camera(dt);updateHover();frameIdle();draw();requestAnimationFrame(frame)
 }
 Promise.all([world,sprites,icons,turn,village,landscape,facade,guardArt].map(i=>i.decode())).then(()=>{
  setExpression();ctx.lineJoin=ctx.lineCap='round';ctx.imageSmoothingQuality='high';refresh();$('#loading').hidden=true;requestAnimationFrame(frame)
